@@ -22,7 +22,7 @@ export default function LayarLogin() {
         // Proses Login
         await masukDenganEmail(email, password);
         Alert.alert('Sukses', 'Berhasil masuk!');
-        router.replace('/daftar-alat'); // Pindah ke layar selanjutnya
+        router.replace('/Dashboard'); // Pindah ke ringkasan utama
       } else {
         // Proses Daftar
         await daftarDenganEmail(email, password);

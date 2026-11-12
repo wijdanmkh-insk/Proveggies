@@ -1,11 +1,11 @@
 // File: src/app/Dashboard.tsx
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, ScrollView, SafeAreaView, TouchableOpacity, Alert } from 'react-native';
-import { useLocalSearchParams, router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Alert, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 // Impor database dari file konfigurasi kita
-import { database } from '../services/firebaseConfig';
-import { ref, onValue, set } from 'firebase/database';
+import { onValue, ref, set } from 'firebase/database';
 import KartuSensor from '../components/KartuSensor';
+import { database } from '../services/firebaseConfig';
 
 export default function DashboardScreen() {
   // Menerima parameter MAC Address alat yang diklik dari halaman sebelumnya

@@ -63,3 +63,43 @@ export const Spacing = {
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
+
+// Edit these values to tune the visual system used by the app pages.
+export const DesignRules = {
+  colors: {
+    background: '#F3F8F1',
+    surface: '#FFFFFF',
+    surfaceMuted: '#E8F0E5',
+    primary: '#286C43',
+    primaryStrong: '#164A2B',
+    accent: '#D9A441',
+    text: '#173222',
+    textMuted: '#66806E',
+    border: '#C8D9C6',
+    danger: '#B74343',
+    success: '#43865A',
+  },
+  radius: {
+    small: 8,
+    medium: 16,
+    large: 24,
+    pill: 999,
+  },
+  spacing: {
+    page: 20,
+    section: 24,
+    card: 16,
+    control: 12,
+    compact: 8,
+  },
+  borders: {
+    width: 1,
+    strongWidth: 2,
+  },
+  typography: {
+    title: 28,
+    heading: 20,
+    body: 15,
+    caption: 12,
+  },
+} as const;

@@ -9,6 +9,10 @@ export default function RootLayout() {
       <Stack.Screen name="index" />
       <Stack.Screen name="daftar-alat" />
       <Stack.Screen name="Dashboard" />
+      <Stack.Screen name="Devices" />
+      <Stack.Screen name="DeviceDetails" />
+      <Stack.Screen name="Settings" />
+      <Stack.Screen name="Template" />
     </Stack>
   );
 }
