@@ -1,21 +1,27 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getDatabase } from 'firebase/database';
+import { getApps, initializeApp } from 'firebase/app';
+import { getAuth, type Auth } from 'firebase/auth';
+import { getDatabase, type Database } from 'firebase/database';
 
-// TODO: Ganti nilai di bawah ini dengan config dari Firebase Console Anda nanti
 const firebaseConfig = {
-  apiKey: "AIzaSyCA8IlBAuMTx7WJU3liiStw0xJxBTRheCs",
-  authDomain: "pengmas-tel-u-26.firebaseapp.com",
-  databaseURL: "https://pengmas-tel-u-26-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "pengmas-tel-u-26",
-  storageBucket: "pengmas-tel-u-26.firebasestorage.app",
-  messagingSenderId: "749783497398",
-  appId: "1:749783497398:web:29eef957423083e97a4417",
-  measurementId: "G-8B7BTPR5HD"
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  databaseURL: process.env.EXPO_PUBLIC_FIREBASE_DATABASE_URL,
+  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
 };
-// Inisialisasi Firebase App
-const app = initializeApp(firebaseConfig);
 
-// Inisialisasi Auth & Database secara standar (Aman dan bebas error merah)
-export const auth = getAuth(app);
-export const database = getDatabase(app);
+export const isFirebaseConfigured = () => Boolean(firebaseConfig.apiKey && firebaseConfig.databaseURL && firebaseConfig.projectId);
+
+const getFirebaseApp = () => {
+  if (!firebaseConfig.apiKey || !firebaseConfig.databaseURL || !firebaseConfig.projectId) {
+    throw new Error('Firebase belum dikonfigurasi. Isi variabel EXPO_PUBLIC_FIREBASE_* terlebih dahulu.');
+  }
+
+  return getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+};
+
+export const getFirebaseDatabase = (): Database => getDatabase(getFirebaseApp());
+
+export const getFirebaseAuth = (): Auth => getAuth(getFirebaseApp());
