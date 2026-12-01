@@ -1,18 +1,20 @@
-// File: src/app/_layout.tsx
-import React from 'react';
+import { Lato_400Regular, Lato_700Bold, useFonts } from '@expo-google-fonts/lato';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { useEffect } from 'react';
+
+SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  return (
-    // Menyembunyikan header bawaan Expo untuk semua layar
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="daftar-alat" />
-      <Stack.Screen name="Dashboard" />
-      <Stack.Screen name="Devices" />
-      <Stack.Screen name="DeviceDetails" />
-      <Stack.Screen name="Settings" />
-      <Stack.Screen name="Template" />
-    </Stack>
-  );
+  const [loaded, error] = useFonts({ Lato: Lato_400Regular, 'Lato-Bold': Lato_700Bold });
+
+  useEffect(() => {
+    if (loaded || error) {
+      SplashScreen.hideAsync();
+    }
+  }, [loaded, error]);
+
+  if (!loaded && !error) return null;
+
+  return <Stack screenOptions={{ headerShown: false }} />;
 }
