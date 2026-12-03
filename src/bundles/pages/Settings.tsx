@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { Camera, Check, ChevronDown, ChevronRight, Copy, Eye, EyeOff, LogOut, Pencil, Trash2 } from 'lucide-react-native';
+import { Camera, Check, ChevronDown, ChevronRight, Clock, Copy, Eye, EyeOff, LogOut, Pencil, Trash2 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { deleteCurrentUser, readCurrentUser, readCurrentUserUid, signOutCurrentUser, updateCurrentUser, updateCurrentUserPassword, UserRecord } from '../../services/authService';
@@ -151,19 +151,21 @@ export default function Settings() {
 
   return (
     <Template>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Settings</Text>
-        <Text style={styles.subtitle}>Kelola akun dan bantuan untuk aplikasi.</Text>
+      <View style={[styles.greetings]}>
+            <Text style={styles.title}>Settings</Text>
+            <Text style={styles.subtitle}>Kelola akun dan bantuan untuk aplikasi.</Text>
+      </View>
 
+      <Pressable onPress={choosePhoto} style={styles.profileRow} accessibilityLabel="Edit foto profil">
+        <View style={styles.avatar}>
+          {user?.profilePhoto ? <Image source={{ uri: user.profilePhoto }} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{user?.fullName?.slice(0, 1).toUpperCase() ?? '?'}</Text>}
+          <View style={styles.camera}><Camera color={theme.colors.fourth} size={13} /></View>
+        </View>
+        <View style={styles.profileCopy}><Text style={styles.profileName}>{user?.fullName ?? 'Pengguna'}</Text><Text style={styles.profileHint}>Tekan foto untuk mengganti</Text></View>
+      </Pressable>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Akun pengguna</Text>
-          <Pressable onPress={choosePhoto} style={styles.profileRow} accessibilityLabel="Edit foto profil">
-            <View style={styles.avatar}>
-              {user?.profilePhoto ? <Image source={{ uri: user.profilePhoto }} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{user?.fullName?.slice(0, 1).toUpperCase() ?? '?'}</Text>}
-              <View style={styles.camera}><Camera color={theme.colors.fourth} size={13} /></View>
-            </View>
-            <View style={styles.profileCopy}><Text style={styles.profileName}>{user?.fullName ?? 'Pengguna'}</Text><Text style={styles.profileHint}>Tekan foto untuk mengganti</Text></View>
-          </Pressable>
           <AccountField label="Nama lengkap" value={user?.fullName ?? ''} field="fullName" editing={editing} draft={draft} onEdit={editField} onChange={setDraft} onSave={saveField} saving={saving} />
           <AccountField label="Email" value={user?.email ?? ''} field="email" editing={editing} draft={draft} onEdit={editField} onChange={setDraft} onSave={saveField} saving={saving} />
           <View style={styles.fieldRow}>
@@ -203,8 +205,21 @@ export default function Settings() {
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Customer service</Text>
-          <Pressable style={styles.actionRow} onPress={() => Linking.openURL('https://wa.me/6281234567890')}>
-            <View><Text style={styles.actionTitle}>Hubungi customer service</Text><Text style={styles.actionMeta}>WhatsApp +62 812-3456-7890</Text></View><ChevronRight color={theme.colors.secondary} size={22} />
+            <Pressable
+              style={styles.actionRow}
+              onPress={() => {
+                const phoneNumber = process.env.EXPO_PUBLIC_CUSTOMER_SERVICE_PHONE;
+                const message = 'Halo, saya ingin bertanya mengenai layanan Anda terkait mesin ozon ini. Mohon bantuannya.';
+
+                const url = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(message)}`;
+
+                Linking.openURL(url);
+              }}
+            >
+            <View>
+              <Text style={styles.actionTitle}>Hubungi customer service</Text>
+            </View>
+            <ChevronRight color={theme.colors.secondary} size={22} />
           </Pressable>
         </View>
 
@@ -226,15 +241,16 @@ function AccountField({ label, value, field, editing, draft, onEdit, onChange, o
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 24, paddingTop: 60, paddingBottom: 36 },
-  title: { color: theme.colors.primary, fontFamily: theme.fontFamily, fontSize: 30, fontWeight: '700' },
-  subtitle: { color: theme.colors.ninth, fontFamily: theme.fontFamily, fontSize: 14, marginTop: 8 },
-  section: { marginTop: 30 },
+  greetings:{backgroundColor:theme.colors.primary, alignItems:'flex-start', flexDirection: 'column', paddingHorizontal: 20, paddingTop: 80, paddingBottom: 40},
+  content: { padding: 24, paddingTop: 20, paddingBottom: 36 },
+  title: { color: theme.colors.seventh, fontFamily: theme.fontFamily, fontSize: 30, fontWeight: '700' },
+  subtitle: { color: theme.colors.seventh, fontFamily: theme.fontFamily, fontSize: 14, marginTop: 8 },
+  section: { marginTop: 10 },
   sectionTitle: { color: theme.colors.primary, fontFamily: theme.fontFamily, fontSize: 17, fontWeight: '700', marginBottom: 14 },
   uidCopyButton: { alignItems: 'center', backgroundColor: theme.colors.tertiary, borderRadius: theme.radius, height: 40, justifyContent: 'center', marginLeft: 12, width: 40 },
   uidCopyPressed: { opacity: 0.7 },
   uidCopyDisabled: { opacity: 0.45 },
-  profileRow: { alignItems: 'center', backgroundColor: theme.colors.sixth, borderRadius: theme.radius, flexDirection: 'row', padding: 16 },
+  profileRow: { alignItems: 'center', backgroundColor: theme.colors.sixth, borderRadius: 100, flexDirection: 'row', padding: 16, marginHorizontal: 8, marginTop: -20},
   avatar: { alignItems: 'center', backgroundColor: theme.colors.tertiary, borderRadius: 38, height: 76, justifyContent: 'center', overflow: 'visible', width: 76 },
   avatarImage: { borderRadius: 38, height: '100%', width: '100%' },
   avatarText: { color: theme.colors.primary, fontFamily: theme.fontFamily, fontSize: 28, fontWeight: '700' },

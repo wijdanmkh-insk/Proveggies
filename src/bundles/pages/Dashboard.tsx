@@ -2,7 +2,7 @@ import { AlertTriangle, ChevronLeft, ChevronRight, SlidersHorizontal, X } from '
 import { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { readCurrentUser } from '../../services/authService';
-import { DeviceDashboard, DeviceRecord, DeviceWarning, WarningTelemetry, readDeviceDashboard, readDeviceWarningHistory, readDevices } from '../../services/deviceService';
+import { DeviceRecord, DeviceWarning, WarningTelemetry, readDeviceWarningHistory, readDevices } from '../../services/deviceService';
 import Clock from '../components/Greetings';
 import { theme } from '../constants/theme';
 import Template from './Template';
@@ -21,16 +21,15 @@ const warningSortOptions = [
 ] as const;
 
 type WarningSortValue = typeof warningSortOptions[number]['value'];
+type DashboardWarning = DeviceWarning & { deviceId: string; deviceName: string };
 
 export default function Dashboard() {
   const [profileName, setProfileName] = useState('');
-  const [device, setDevice] = useState<DeviceRecord | null>(null);
-  const [deviceDashboard, setDeviceDashboard] = useState<DeviceDashboard>({});
-  const [dashboardLoading, setDashboardLoading] = useState(true);
-  const [warnings, setWarnings] = useState<DeviceWarning[]>([]);
+  const [devices, setDevices] = useState<DeviceRecord[]>([]);
+  const [warnings, setWarnings] = useState<DashboardWarning[]>([]);
   const [warningsLoading, setWarningsLoading] = useState(false);
   const [warningsError, setWarningsError] = useState('');
-  const [selectedWarning, setSelectedWarning] = useState<DeviceWarning | null>(null);
+  const [selectedWarning, setSelectedWarning] = useState<DashboardWarning | null>(null);
   const [warningSort, setWarningSort] = useState<WarningSortValue>('newest');
   const [warningPage, setWarningPage] = useState(0);
   const [sortModalVisible, setSortModalVisible] = useState(false);
@@ -59,8 +58,7 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    const deviceId = device?.id;
-    if (!deviceId) {
+    if (devices.length === 0) {
       setWarnings([]);
       setWarningsError('');
       setWarningsLoading(false);
@@ -69,27 +67,42 @@ export default function Dashboard() {
 
     let active = true;
     const fetchWarnings = async () => {
-      try {
-        const history = await readDeviceWarningHistory(deviceId);
-        if (active) {
-          setWarnings(history);
-          setWarningsError('');
+      const results = await Promise.all(devices.map(async (device) => {
+        try {
+          const history = await readDeviceWarningHistory(device.id);
+          return {
+            warnings: history.map((warning) => ({
+              ...warning,
+              id: `${device.id}:${warning.id}`,
+              deviceId: device.id,
+              deviceName: device.name,
+            })),
+            failed: false,
+          };
+        } catch {
+          return { warnings: [], failed: true };
         }
-      } catch (error) {
-        if (active) setWarningsError(error instanceof Error ? error.message : 'Riwayat warning gagal dimuat.');
-      } finally {
-        if (active) setWarningsLoading(false);
+      }));
+
+      if (active) {
+        const failedCount = results.filter((result) => result.failed).length;
+        setWarnings(results.flatMap((result) => result.warnings));
+        setWarningsError(failedCount > 0
+          ? `Riwayat peringatan gagal dimuat untuk ${failedCount} dari ${devices.length} perangkat.`
+          : '');
+        setWarningsLoading(false);
       }
     };
 
     setWarningsLoading(true);
+    setWarningsError('');
     fetchWarnings();
     const interval = setInterval(fetchWarnings, 15000);
     return () => {
       active = false;
       clearInterval(interval);
     };
-  }, [device?.id]);
+  }, [devices]);
 
   useEffect(() => {
     const interval = setInterval(() => setTime(new Date()), 60 * 1000);
@@ -101,30 +114,18 @@ export default function Dashboard() {
     let active = true;
     let interval: ReturnType<typeof setInterval> | undefined;
 
-    const fetchDashboard = async () => {
+    const fetchDevices = async () => {
       try {
-        const savedDevices = await readDevices();
-        const activeDevice = savedDevices[0] ?? null;
+        const ownedDevices = await readDevices();
         if (!active) return;
-        setDevice(activeDevice);
-
-        if (!activeDevice) {
-          setDeviceDashboard({});
-          setDashboardLoading(false);
-          return;
-        }
-
-        const data = await readDeviceDashboard(activeDevice.id);
-        if (active) setDeviceDashboard(data);
+        setDevices((currentDevices) => areDeviceListsEqual(currentDevices, ownedDevices) ? currentDevices : ownedDevices);
       } catch {
-        if (active) setDeviceDashboard({});
-      } finally {
-        if (active) setDashboardLoading(false);
+        return;
       }
     };
 
-    fetchDashboard();
-    interval = setInterval(fetchDashboard, 5000);
+    fetchDevices();
+    interval = setInterval(fetchDevices, 5000);
 
     return () => {
       active = false;
@@ -162,7 +163,7 @@ export default function Dashboard() {
             <View style={styles.notificationHeadingText}>
               <Text style={styles.notificationTitle}>Peringatan perangkat</Text>
               <Text style={styles.notificationSubtitle}>
-                {device ? device.name : 'Belum ada perangkat aktif'}
+                {devices.length > 0 ? `${devices.length} perangkat dipantau` : 'Belum ada perangkat aktif'}
               </Text>
             </View>
             <View style={styles.notificationActions}>
@@ -181,7 +182,7 @@ export default function Dashboard() {
             </View>
           </View>
 
-          {!device ? (
+          {devices.length === 0 ? (
             <Text style={styles.notificationMessage}>Tambahkan perangkat untuk melihat riwayat peringatannya.</Text>
           ) : warningsLoading && warnings.length === 0 ? (
             <Text style={styles.notificationMessage}>Memuat riwayat peringatan...</Text>
@@ -208,6 +209,7 @@ export default function Dashboard() {
                     </View>
                     <View style={styles.warningItemContent}>
                       <Text style={styles.warningItemTitle} numberOfLines={1}>{warning.issues[0]?.title ?? 'Peringatan perangkat'}</Text>
+                      <Text style={styles.warningItemMeta} numberOfLines={1}>{warning.deviceName} · {warning.deviceId}</Text>
                       <Text style={styles.warningItemMeta}>
                         {formatWarningTime(warning.timestamp)} · {warning.issues.length} kondisi
                       </Text>
@@ -259,6 +261,7 @@ export default function Dashboard() {
               <View style={styles.modalHeaderText}>
                 <Text style={styles.modalTitle}>Detail peringatan</Text>
                 {selectedWarning ? <Text style={styles.modalTimestamp}>{formatWarningTime(selectedWarning.timestamp)}</Text> : null}
+                {selectedWarning ? <Text style={styles.modalTimestamp}>{selectedWarning.deviceName} · {selectedWarning.deviceId}</Text> : null}
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Tutup detail" onPress={() => setSelectedWarning(null)} style={styles.closeButton}>
                 <X color={theme.colors.primary} size={20} />
@@ -438,7 +441,7 @@ function TelemetryValue({ label, value, unit }: { label: string; value: number |
   );
 }
 
-function sortWarnings(warnings: DeviceWarning[], sort: WarningSortValue) {
+function sortWarnings(warnings: DashboardWarning[], sort: WarningSortValue) {
   const sorted = [...warnings];
   if (sort === 'newest') return sorted.sort((left, right) => right.timestamp - left.timestamp);
   if (sort === 'oldest') return sorted.sort((left, right) => left.timestamp - right.timestamp);
@@ -452,6 +455,11 @@ function sortWarnings(warnings: DeviceWarning[], sort: WarningSortValue) {
     return warningSeverity(metric, rightValue) - warningSeverity(metric, leftValue)
       || right.timestamp - left.timestamp;
   });
+}
+
+function areDeviceListsEqual(left: DeviceRecord[], right: DeviceRecord[]) {
+  return left.length === right.length
+    && left.every((device, index) => device.id === right[index]?.id && device.name === right[index]?.name);
 }
 
 function warningSeverity(metric: keyof WarningTelemetry, value: number) {

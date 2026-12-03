@@ -8,6 +8,9 @@ import Template from './Template';
 
 export default function Devices() {
   const [devices, setDevices] = useState<DeviceRecord[]>([]);
+  const [deviceListError, setDeviceListError] = useState('');
+  const [deviceListLoading, setDeviceListLoading] = useState(false);
+  const [deviceLoadAttempt, setDeviceLoadAttempt] = useState(0);
   const [selectedDevice, setSelectedDevice] = useState<DeviceRecord | null>(null);
   const [dashboard, setDashboard] = useState<DeviceDashboard>({});
   const [deviceSearch, setDeviceSearch] = useState('');
@@ -34,15 +37,21 @@ export default function Devices() {
   const handlePowerChange = async (enabled: boolean) => {
     if (!selectedDevice) return;
 
+    const previousPower = dashboard.control?.power ?? false;
     setPowerUpdating(true);
     setDeviceActionError('');
+    setDashboard((current) => ({
+      ...current,
+      control: { ...current.control, power: enabled },
+    }));
+
     try {
       await setDevicePower(selectedDevice.id, enabled);
+    } catch (error) {
       setDashboard((current) => ({
         ...current,
-        control: { ...current.control, power: enabled },
+        control: { ...current.control, power: previousPower },
       }));
-    } catch (error) {
       setDeviceActionError(error instanceof Error ? error.message : 'Perintah daya gagal dikirim.');
     } finally {
       setPowerUpdating(false);
@@ -73,11 +82,26 @@ export default function Devices() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    readDevices().then((storedDevices) => {
-      if (active) setDevices(storedDevices);
-    });
+    const fetchDevices = async () => {
+      setDeviceListLoading(true);
+      setDeviceListError('');
+      try {
+        const storedDevices = await readDevices();
+        if (active) setDevices(storedDevices);
+      } catch (error) {
+        if (!active) return;
+        const message = error instanceof Error ? error.message : String(error);
+        setDeviceListError(/permission_denied|permission denied/i.test(message)
+          ? 'Firebase menolak akses daftar perangkat. Pastikan rules Realtime Database sudah dipublikasikan dan devices/{deviceID}/status/owner berisi UID akun yang sedang login.'
+          : `Gagal memuat perangkat: ${message}`);
+      } finally {
+        if (active) setDeviceListLoading(false);
+      }
+    };
+
+    void fetchDevices();
     return () => { active = false; };
-  }, []));
+  }, [deviceLoadAttempt]));
 
   useEffect(() => {
     if (selectedDevice && !devices.some((device) => device.id === selectedDevice.id)) {
@@ -88,6 +112,7 @@ export default function Devices() {
   useEffect(() => {
     if (!selectedDevice) {
       setDashboard({});
+      setDeviceActionError('');
       return;
     }
 
@@ -96,16 +121,26 @@ export default function Devices() {
     const fetchDashboard = async () => {
       try {
         const nextDashboard = await readDeviceDashboard(selectedDevice.id);
-        if (active) setDashboard(nextDashboard);
+        if (!active) return;
+        setDashboard((current) => ({
+          ...nextDashboard,
+          control: {
+            ...current.control,
+            ...nextDashboard.control,
+            power: nextDashboard.control?.power ?? current.control?.power,
+          },
+        }));
       } catch {
-        if (active) setDashboard({});
+        if (!active) return;
       } finally {
         if (active) setLoadingDashboard(false);
       }
     };
 
-    fetchDashboard();
-    const interval = setInterval(fetchDashboard, 5000);
+    void fetchDashboard();
+    const interval = setInterval(() => {
+      void fetchDashboard();
+    }, 5000);
     return () => {
       active = false;
       clearInterval(interval);
@@ -121,19 +156,18 @@ export default function Devices() {
         </View>
       </View>
 
-
       <View style={styles.searchField}>
-          <Search color={theme.colors.ninth} size={19} />
-          <TextInput
-            accessibilityLabel="Cari perangkat"
-            value={deviceSearch}
-            onChangeText={setDeviceSearch}
-            placeholder="Cari nama atau Device ID"
-            placeholderTextColor={theme.colors.ninth}
-            autoCapitalize="none"
-            style={styles.searchInput}
-          />
-        </View>
+        <Search color={theme.colors.ninth} size={19} />
+        <TextInput
+          accessibilityLabel="Cari perangkat"
+          value={deviceSearch}
+          onChangeText={setDeviceSearch}
+          placeholder="Cari nama atau Device ID"
+          placeholderTextColor={theme.colors.ninth}
+          autoCapitalize="none"
+          style={styles.searchInput}
+        />
+      </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {selectedDevice ? (
@@ -150,46 +184,62 @@ export default function Devices() {
           />
         ) : (
           <View style={styles.search}>
+            {deviceListError ? (
+              <View style={styles.loadError}>
+                <Text accessibilityRole="alert" style={styles.loadErrorText}>{deviceListError}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setDeviceLoadAttempt((attempt) => attempt + 1)}
+                  style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.retryText}>Coba lagi</Text>
+                </Pressable>
+              </View>
+            ) : null}
             {devices.length === 0 ? (
-              <Text style={styles.empty}>Belum ada perangkat yang terhubung ke akun ini.</Text>
+              deviceListLoading ? (
+                <Text style={styles.empty}>Memuat perangkat...</Text>
+              ) : deviceListError ? null : (
+                <Text style={styles.empty}>Belum ada perangkat yang terhubung ke akun ini.</Text>
+              )
             ) : matchingDevices.length === 0 ? (
               <Text style={styles.empty}>Tidak ada perangkat yang cocok dengan pencarian.</Text>
             ) : (
               <>
-              <View style={styles.list}>
-                {visibleDevices.map((device) => (
-                  <Pressable key={device.id} onPress={() => setSelectedDevice(device)} style={({ pressed }) => [styles.deviceCard, pressed && styles.pressed]}>
-                    <View>
-                      <Text style={styles.deviceName}>{device.name}</Text>
-                      <Text style={styles.deviceId}>{device.id}</Text>
-                    </View>
-                    <ChevronRight color={theme.colors.secondary} size={22} />
-                  </Pressable>
-                ))}
-              </View>
-              {devicePageCount > 1 ? (
-                <View style={styles.pagination}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Halaman perangkat sebelumnya"
-                    disabled={devicePage === 0}
-                    onPress={() => setDevicePage((page) => page - 1)}
-                    style={({ pressed }) => [styles.pageButton, pressed && styles.pressed, devicePage === 0 && styles.pageButtonDisabled]}
-                  >
-                    <ChevronLeft color={devicePage === 0 ? theme.colors.ninth : theme.colors.primary} size={20} />
-                  </Pressable>
-                  <Text style={styles.pageLabel}>{devicePage + 1} / {devicePageCount}</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Halaman perangkat berikutnya"
-                    disabled={devicePage >= devicePageCount - 1}
-                    onPress={() => setDevicePage((page) => page + 1)}
-                    style={({ pressed }) => [styles.pageButton, pressed && styles.pressed, devicePage >= devicePageCount - 1 && styles.pageButtonDisabled]}
-                  >
-                    <ChevronRight color={devicePage >= devicePageCount - 1 ? theme.colors.ninth : theme.colors.primary} size={20} />
-                  </Pressable>
+                <View style={styles.list}>
+                  {visibleDevices.map((device) => (
+                    <Pressable key={device.id} onPress={() => setSelectedDevice(device)} style={({ pressed }) => [styles.deviceCard, pressed && styles.pressed]}>
+                      <View>
+                        <Text style={styles.deviceName}>{device.name}</Text>
+                        <Text style={styles.deviceId}>{device.id}</Text>
+                      </View>
+                      <ChevronRight color={theme.colors.secondary} size={22} />
+                    </Pressable>
+                  ))}
                 </View>
-              ) : null}
+                {devicePageCount > 1 ? (
+                  <View style={styles.pagination}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Halaman perangkat sebelumnya"
+                      disabled={devicePage === 0}
+                      onPress={() => setDevicePage((page) => page - 1)}
+                      style={({ pressed }) => [styles.pageButton, pressed && styles.pressed, devicePage === 0 && styles.pageButtonDisabled]}
+                    >
+                      <ChevronLeft color={devicePage === 0 ? theme.colors.ninth : theme.colors.primary} size={20} />
+                    </Pressable>
+                    <Text style={styles.pageLabel}>{devicePage + 1} / {devicePageCount}</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Halaman perangkat berikutnya"
+                      disabled={devicePage >= devicePageCount - 1}
+                      onPress={() => setDevicePage((page) => page + 1)}
+                      style={({ pressed }) => [styles.pageButton, pressed && styles.pressed, devicePage >= devicePageCount - 1 && styles.pageButtonDisabled]}
+                    >
+                      <ChevronRight color={devicePage >= devicePageCount - 1 ? theme.colors.ninth : theme.colors.primary} size={20} />
+                    </Pressable>
+                  </View>
+                ) : null}
               </>
             )}
           </View>
@@ -359,6 +409,10 @@ const styles = StyleSheet.create({
   searchField: { alignItems: 'center', backgroundColor: theme.colors.seventh, borderColor: theme.colors.sixth, borderRadius: 100, borderWidth: 1, flexDirection: 'row', gap: 10, marginTop: -20, paddingHorizontal: 12, marginHorizontal: 20 },
   searchInput: { color: theme.colors.eighth, flex: 1, fontFamily: theme.fontFamily, paddingVertical: 12 },
   empty: { color: theme.colors.ninth, fontFamily: theme.fontFamily, fontSize: 15, lineHeight: 22, marginTop: 48, textAlign: 'center', flex:1, justifyContent:'center', alignItems:'center' },
+  loadError: { borderLeftColor: theme.indicator.error, borderLeftWidth: 3, marginTop: 24, paddingLeft: 12, paddingVertical: 8 },
+  loadErrorText: { color: theme.indicator.error, fontFamily: theme.fontFamily, fontSize: 13, lineHeight: 20 },
+  retryButton: { alignSelf: 'flex-start', marginTop: 10, paddingVertical: 6 },
+  retryText: { color: theme.colors.primary, fontFamily: theme.fontFamily, fontSize: 14, fontWeight: '700' },
   list: { gap: 12, marginTop: 28 },
   pagination: { alignItems: 'center', flexDirection: 'row', gap: 18, justifyContent: 'center', marginTop: 20 },
   pageButton: { alignItems: 'center', backgroundColor: theme.colors.sixth, borderRadius: theme.radius, height: 40, justifyContent: 'center', width: 44 },
